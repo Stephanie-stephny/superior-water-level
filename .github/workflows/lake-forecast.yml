@@ -1,0 +1,47 @@
+name: Lake Superior Forecast
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '12,32 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lake-superior-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install NumPy
+        run: python -m pip install 'numpy==2.3.5'
+      - name: Read observations and update forecasts
+        env:
+          LAKE_CSV_SOURCE: ${{ vars.LAKE_CSV_SOURCE }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          if [ -n "$LAKE_CSV_SOURCE" ]; then
+            python lake_forecast.py --source "$LAKE_CSV_SOURCE"
+          else
+            python lake_forecast.py
+          fi
+      - name: Save forecast and scoring files
+        run: |
+          git add -- forecast-output
+          if git diff --cached --quiet; then
+            echo "No forecast files changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Lake Superior forecasts"
+          git pull --rebase
+          git push
